@@ -1,0 +1,31 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: taskqueue
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d taskqueue"
+          --health-interval 2s
+          --health-retries 20
+    env:
+      TASKQUEUE_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/taskqueue
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go run ./cmd/taskqueue chaos -jobs 10000

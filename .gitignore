@@ -1,0 +1,4 @@
+/taskqueue
+/bin/
+*.test
+*.out

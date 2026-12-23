@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Queue</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --plane: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --muted: light-dark(#666666, #9c9c9c);
+  --line: light-dark(#e7e7e7, #303030);
+  --good: #0aac23;
+  --critical: #dc3c3d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+h1 { margin: 0; font-size: 24px; }
+h2 { margin: 32px 0 8px; font-size: 16px; }
+#status { color: var(--muted); }
+#status[data-error] { color: var(--ink); font-weight: 600; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0 0; }
+dl > div, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+dl > div { padding: 14px 16px; }
+dt { color: var(--muted); font-size: 13px; }
+dd { margin: 0; font-size: 28px; font-weight: 600; }
+.panel { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 16px; text-align: left; white-space: nowrap; }
+th { color: var(--muted); font-size: 13px; font-weight: 500; }
+tbody tr { border-top: 1px solid var(--line); }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.error { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+.empty { margin: 0; padding: 16px; color: var(--muted); }
+.dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--good); }
+.dot.silent { border-radius: 1px; background: var(--critical); }
+button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+button:hover { background: var(--plane); }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Task Queue</h1><span id="status" role="status">Connecting</span></header>
+  <dl>
+    <div><dt>Pending</dt><dd id="pending">–</dd></div>
+    <div><dt>Running</dt><dd id="running">–</dd></div>
+    <div><dt>Finished in the last minute</dt><dd id="last_minute">–</dd></div>
+    <div><dt>Dead letters</dt><dd id="dead_count">–</dd></div>
+  </dl>
+  <h2>Workers</h2><div class="panel" id="workers"></div>
+  <h2>Dead letters</h2><div class="panel" id="dead"></div>
+  <h2>Schedules</h2><div class="panel" id="schedules"></div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const count = value => value.toLocaleString();
+const time = value => new Date(value).toLocaleString();
+const rendered = {};
+
+async function api(path, options = {}) {
+  const token = sessionStorage.getItem("token");
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401) {
+    const entered = prompt("API token");
+    if (entered === null) throw new Error("API token required, reload to enter it");
+    sessionStorage.setItem("token", entered);
+    return api(path, options);
+  }
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error);
+  return body;
+}
+
+function element(tag, content, className = "") {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.append(...[content].flat());
+  return node;
+}
+
+function draw(id, columns, rows, empty) {
+  const key = JSON.stringify(rows);
+  if (rendered[id] === key) return;
+  rendered[id] = key;
+  if (!rows.length) return byId(id).replaceChildren(element("p", empty, "empty"));
+  const head = element("tr", columns.map(([name, , style]) => element("th", name, style)));
+  const body = rows.map(row =>
+    element("tr", columns.map(([, value, style]) => {
+      const cell = element("td", value(row), style);
+      if (style === "error") cell.title = cell.textContent;
+      return cell;
+    })));
+  byId(id).replaceChildren(element("table", [element("thead", head), element("tbody", body)]));
+}
+
+function workerState(worker) {
+  return worker.silent
+    ? [element("span", "", "dot silent"), "Not responding"]
+    : [element("span", "", "dot"), "Alive"];
+}
+
+function retryButton(job) {
+  const button = element("button", "Retry");
+  button.ariaLabel = `Retry job ${job.id}`;
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      await api(`/api/jobs/${job.id}/retry`, { method: "POST" });
+      await refresh();
+    } catch (error) {
+      button.disabled = false;
+      report(error);
+    }
+  };
+  return button;
+}
+
+function report(error) {
+  byId("status").textContent = error.message;
+  byId("status").dataset.error = "";
+}
+
+async function refresh() {
+  const { stats, workers, dead, schedules } = await api("/api/overview");
+  byId("pending").textContent = count(stats.pending);
+  byId("running").textContent = count(stats.running);
+  byId("last_minute").textContent = count(stats.last_minute);
+  byId("dead_count").textContent = count(stats.dead);
+  const seen = workers.map(({ id, queues, concurrency, running, silent_for_seconds }) =>
+    ({ id, queues, concurrency, running, silent: silent_for_seconds > 30 }));
+  draw("workers", [
+    ["Worker", w => w.id],
+    ["Status", workerState],
+    ["Queues", w => w.queues.join(", ")],
+    ["Busy slots", w => `${w.running} of ${w.concurrency}`, "number"],
+  ], seen, "No workers are connected.");
+  draw("dead", [
+    ["Job", j => String(j.id), "number"],
+    ["Kind", j => j.kind],
+    ["Queue", j => j.queue],
+    ["Attempts", j => `${j.attempt} of ${j.max_attempts}`, "number"],
+    ["Last error", j => j.last_error, "error"],
+    ["", retryButton],
+  ], dead, "No jobs have run out of attempts.");
+  draw("schedules", [
+    ["Name", s => s.name],
+    ["Cron", s => s.cron],
+    ["Timezone", s => s.timezone],
+    ["Kind", s => s.kind],
+    ["Next run", s => time(s.next_run_at)],
+  ], schedules, "No schedules yet.");
+  delete byId("status").dataset.error;
+  byId("status").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+}
+
+async function loop() {
+  try {
+    await refresh();
+  } catch (error) {
+    report(error);
+    if (error.message.startsWith("API token required")) return;
+  }
+  setTimeout(loop, 1000);
+}
+loop();
+</script>
+</body>
+</html>
