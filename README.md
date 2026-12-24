@@ -23,7 +23,7 @@ This ran on one 4-core Linux machine with PostgreSQL 16 on the same host. Each j
 Requires Go 1.25 or later and Docker.
 
 ```sh
-git clone https://github.com/ismailgalony/taskqueue
+git clone https://github.com/ismacilgalony/taskqueue
 cd taskqueue
 docker compose up -d --wait
 go build -o bin/taskqueue ./cmd/taskqueue

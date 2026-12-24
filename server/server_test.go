@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ismailgalony/taskqueue"
-	"github.com/ismailgalony/taskqueue/server"
+	"github.com/ismacilgalony/taskqueue"
+	"github.com/ismacilgalony/taskqueue/server"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

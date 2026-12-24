@@ -1,4 +1,4 @@
-module github.com/ismailgalony/taskqueue
+module github.com/ismacilgalony/taskqueue
 
 go 1.25.0
 

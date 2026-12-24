@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ismailgalony/taskqueue"
+	"github.com/ismacilgalony/taskqueue"
 )
 
 func TestBackoffGrowsAndStaysBounded(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ismailgalony/taskqueue"
+	"github.com/ismacilgalony/taskqueue"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

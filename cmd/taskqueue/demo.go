@@ -9,7 +9,7 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/ismailgalony/taskqueue"
+	"github.com/ismacilgalony/taskqueue"
 	"github.com/jackc/pgx/v5"
 )
 
