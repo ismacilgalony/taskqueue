@@ -2,7 +2,7 @@
 
 A distributed task queue and cron scheduler written in Go and backed by PostgreSQL. It keeps every job safe when workers crash, retries failures with exponential backoff, and commits each database effect once.
 
-## Crash test
+## Crash test/
 
 The `chaos` command starts several worker processes, kills one at random every half second with `SIGKILL`, and counts what happened to each job:
 
